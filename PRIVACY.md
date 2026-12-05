@@ -1,0 +1,9 @@
+# RealCTS privacy policy
+
+RealCTS is an offline Android shortcut to Google’s native Circle to Search. RealCTS has no account, internet permission, analytics, advertising or crash-reporting service.
+
+**Optional accessibility access.** When you enable the assistant-panel shortcut in Automatic mode, RealCTS receives Google app window-state events and compares the package and window class with the supported assistant panel. It reads the event time to reject stale events. On a match, it can dismiss the panel with Back and ask Google to open search. The separate SearchScreen route can invoke the system’s advertised Search screen action. RealCTS does not request window trees, screenshots, key events, audio or touch injection. It does not watch payment apps. Google handles the screen selection and any searches under your Google settings. [Google privacy policy](https://policies.google.com/privacy)
+
+**What stays on your phone.** App-private preferences hold setup choices, consent, Payment Mode, the most recent trigger result and a timestamp. Diagnostics show local device capabilities and assistant configuration. Optional Logcat output records trigger messages. Advanced VIS switching journals the prior voice-service and assistant configuration until recovery completes. No Google window event history or search content is saved or shared. Android backup is disabled and the data-extraction rules exclude shared preferences.
+
+**Your controls.** Decline the in-app disclosure to keep accessibility off. Payment Mode withdraws consent and asks Android to disable the service. You can also turn the service off directly in Android Settings. To erase the app’s local data, finish any advanced voice-service recovery first, then clear RealCTS storage or uninstall. If you choose to report a problem, omit payment details and personal information. [Contact the project](https://github.com/itzSNSR/RealCTS/issues)

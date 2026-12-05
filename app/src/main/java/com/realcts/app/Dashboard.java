@@ -25,6 +25,7 @@ public final class Dashboard extends AppCompatActivity {
     private ModuleLink.Status moduleStatus = ModuleLink.unavailable("Module checks disabled");
     private final ExecutorService probes = Executors.newSingleThreadExecutor();
     private int generation;
+    private java.util.concurrent.Future<?> moduleProbe;
     private final OnBackPressedCallback back = new OnBackPressedCallback(false) {
         @Override public void handleOnBackPressed() {
             if (page == Page.Setup && step > 0) { step--; render(); }
@@ -60,12 +61,13 @@ public final class Dashboard extends AppCompatActivity {
     }
     @Override protected void onDestroy() { generation++; probes.shutdownNow(); super.onDestroy(); }
     private void refresh() {
+        if (moduleProbe != null) moduleProbe.cancel(true);
         caps = new Capabilities(this);
         int token = ++generation;
-        boolean enabled = prefs.getBoolean("module", false) && (State.mode(this) == TriggerStrategyManager.Mode.CSHelper || State.mode(this) == TriggerStrategyManager.Mode.CSService);
+        boolean enabled = BuildConfig.ADVANCED && !State.paymentMode(this) && prefs.getBoolean("module", false) && (State.mode(this) == TriggerStrategyManager.Mode.CSHelper || State.mode(this) == TriggerStrategyManager.Mode.CSService);
         moduleStatus = ModuleLink.unavailable(enabled ? "Checking System UI…" : "Module checks disabled");
         render();
-        if (enabled) probes.execute(() -> {
+        if (enabled) moduleProbe = probes.submit(() -> {
             try {
                 ModuleLink.Status result = ModuleLink.inspect(this);
                 runOnUiThread(() -> { if (generation == token) { moduleStatus = result; render(); } });
@@ -88,10 +90,24 @@ public final class Dashboard extends AppCompatActivity {
         });
         WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
         setContentView(scroll);
+        if (State.paymentMode(this)) {
+            title("Payment Mode is on");
+            para("The automatic Circle to Search shortcut and other RealCTS triggers are paused. Check that RealCTS Search screen is off in Android Accessibility before opening your payment app.");
+            action("Check Android Accessibility", this::showAccessibilitySettings, false);
+            action("Leave Payment Mode", () -> {
+                prefs.edit().putBoolean("paymentMode", false).apply();
+                go(Page.Home);
+            }, true);
+            para("To restore the shortcut, leave Payment Mode, tap Accessibility setup, then enable RealCTS Search screen yourself.");
+            return;
+        }
         if (page != Page.Home) action("Back to dashboard", () -> go(Page.Home), false);
         switch (page) {
             case Home:
                 title("RealCTS"); para("Native Google Circle to Search Assistant");
+                action("Turn on Payment Mode", this::enterPaymentMode, false);
+                action("Accessibility setup", this::openAccessibility, false);
+                action("Privacy policy", this::privacy, false);
                 section("Device status"); para(status());
                 section("Last trigger"); para(last());
                 action("Test Circle to Search", this::test, true);
@@ -127,7 +143,11 @@ public final class Dashboard extends AppCompatActivity {
         MaterialSwitch control = new MaterialSwitch(this);
         control.setText(label); control.setMinHeight(dp(52)); control.setChecked(prefs.getBoolean(key, false));
         control.setOnCheckedChangeListener((b, checked) -> {
-            prefs.edit().putBoolean(key, checked).apply(); refresh();
+            if (checked && "assistantPanel".equals(key) && !State.accessibilityAllowed(this)) {
+                consent(() -> { prefs.edit().putBoolean(key, true).apply(); refresh(); });
+            } else {
+                prefs.edit().putBoolean(key, checked).apply(); refresh();
+            }
         });
         body.addView(control);
     }
@@ -146,14 +166,12 @@ public final class Dashboard extends AppCompatActivity {
     private String last() { return prefs.getString("last", "No request recorded"); }
     private void test() { startActivity(new Intent(this, LocalEntry.class)); }
     private void assistantChoice() {
-        boolean independent = caps.helper || caps.googleTarget && SearchActionService.available();
         if (State.mode(this) != TriggerStrategyManager.Mode.Automatic) {
             para("A manual mode is selected. Direct VIS needs Google active. Choose RealCTS only if your selected route works with another assistant.");
             action("Set RealCTS as assistant", () -> Registration.open(this, true), false);
         } else if (!caps.googleActive) {
             para("For this setup, select Google in Digital assistant app. Return here to test, then use the RealCTS tile over another app.");
             action("Choose Google in Android settings", () -> Registration.open(this, false), true);
-            if (independent) action("Set RealCTS as assistant", () -> Registration.open(this, true), false);
         } else {
             para("Google voice service is active. First test Circle to Search. If you can select text, turn on the separate assistant-panel shortcut below and enable RealCTS Search screen in Accessibility. A supported Google panel may flash briefly.");
             toggle("Open Circle to Search when Assistant opens", "assistantPanel");
@@ -163,6 +181,34 @@ public final class Dashboard extends AppCompatActivity {
         }
     }
     private void openAccessibility() {
+        if (State.accessibilityAllowed(this)) showAccessibilitySettings();
+        else consent(this::showAccessibilitySettings);
+    }
+    private void privacy() {
+        new MaterialAlertDialogBuilder(this).setTitle("RealCTS privacy policy")
+                .setMessage("RealCTS uses the Google assistant window package and class only to recognize the supported panel. It sends no event data and stores no screen contents, screenshots, keystrokes or audio. Google processes your searches under its own settings. RealCTS has no network permission, ads or analytics.\n\nPreferences, consent and the last trigger result stay in this app on your phone. Optional debug output goes to local Logcat. Advanced switching also keeps a local recovery record until restoration completes. Use Payment Mode to withdraw accessibility consent. Clear app storage to erase local records after completing any pending restoration.")
+                .setPositiveButton("Close", null).show();
+    }
+    private void consent(Runnable next) {
+        new MaterialAlertDialogBuilder(this).setTitle("Allow RealCTS accessibility access?")
+                .setMessage(getString(R.string.search_action_description) + "\n\nGoogle handles the selection and search. This permission is optional. Without it, you can still test the tile with a supported direct route.")
+                .setPositiveButton("I agree", (d, w) -> {
+                    prefs.edit().putBoolean("accessConsentV1", true).apply();
+                    next.run();
+                }).setNegativeButton("Decline", (d, w) -> refresh())
+                .setOnCancelListener(d -> refresh()).show();
+    }
+    private void enterPaymentMode() {
+        new MaterialAlertDialogBuilder(this).setTitle("Turn on Payment Mode?")
+                .setMessage("RealCTS will disable its accessibility service and pause its shortcuts. To restore accessibility later, you must enable the service manually in Android Settings.")
+                .setPositiveButton("Turn on", (d, w) -> {
+                    prefs.edit().putBoolean("paymentMode", true).remove("accessConsentV1").apply();
+                    TriggerService.invalidateRequests();
+                    SearchActionService.disableConnected();
+                    go(Page.Home);
+                }).setNegativeButton("Cancel", null).show();
+    }
+    private void showAccessibilitySettings() {
         try { startActivity(new Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)); }
         catch (ActivityNotFoundException e) {
             Toast.makeText(this, "Open Android Settings, then Accessibility and RealCTS Search screen.", Toast.LENGTH_LONG).show();
@@ -216,6 +262,12 @@ public final class Dashboard extends AppCompatActivity {
         para(GRANT);
     }
     private void permissions() {
+        if (!BuildConfig.ADVANCED) {
+            title("Permissions");
+            para("Standard uses no secure-settings grant. Keep Google selected for direct VIS. Temporary switching and LSPosed are available in the advanced build.");
+            action("Accessibility setup", this::openAccessibility, false);
+            return;
+        }
         title("Permission setup"); permissionControls();
         para("RealCTS saves the exact voice_interaction_service value before switching. After the request it restores that value if the assistant and temporary service still match. A scheduled recovery job can retry after process death.");
         section("Revoke access"); para("Finish any pending recovery, turn off temporary switching, then run");
@@ -237,15 +289,19 @@ public final class Dashboard extends AppCompatActivity {
         }, false);
         toggle("Haptic feedback after accepted request", "haptic");
         toggle("Write local diagnostic messages to Logcat", "debug");
-        toggle("Check optional LSPosed System UI integration", "module");
-        para("On an eligible rooted build, enable RealCTS for System UI in an API 101-compatible LSPosed manager and restart System UI. The system must grant System UI access to contextual search.");
-        para("Module helper · " + moduleStatus.helper + "\nModule service · " + moduleStatus.service);
+        if (BuildConfig.ADVANCED) {
+            toggle("Check optional LSPosed System UI integration", "module");
+            para("On an eligible rooted build, enable RealCTS for System UI in an API 101-compatible LSPosed manager and restart System UI. The system must grant System UI access to contextual search.");
+            para("Module helper · " + moduleStatus.helper + "\nModule service · " + moduleStatus.service);
+        }
         action("Permission setup", () -> go(Page.Permissions), false);
-        action("Recover saved voice service", () -> recover(true), false);
+        if (BuildConfig.ADVANCED) action("Recover saved voice service", () -> recover(true), false);
         action("Choose assistant in Android settings", () -> Registration.open(this, false), false);
     }
     private void chooseMode() {
-        TriggerStrategyManager.Mode[] modes = TriggerStrategyManager.Mode.values();
+        TriggerStrategyManager.Mode[] modes = BuildConfig.ADVANCED ? TriggerStrategyManager.Mode.values()
+                : new TriggerStrategyManager.Mode[]{TriggerStrategyManager.Mode.Automatic, TriggerStrategyManager.Mode.VIS,
+                TriggerStrategyManager.Mode.CSHelper, TriggerStrategyManager.Mode.SearchScreen};
         String[] labels = new String[modes.length];
         for (int i = 0; i < modes.length; i++) labels[i] = modes[i].name() + "\n" + modeHelp(modes[i]);
         ArrayAdapter<String> choices = new ArrayAdapter<String>(this, android.R.layout.simple_list_item_single_choice, labels) {
@@ -257,15 +313,15 @@ public final class Dashboard extends AppCompatActivity {
                 return row;
             }
         };
-        new MaterialAlertDialogBuilder(this).setTitle("Trigger mode").setSingleChoiceItems(choices, State.mode(this).ordinal(), (d, i) -> {
+        new MaterialAlertDialogBuilder(this).setTitle("Trigger mode").setSingleChoiceItems(choices, java.util.Arrays.asList(modes).indexOf(State.mode(this)), (d, i) -> {
             prefs.edit().putString("mode", modes[i].name()).apply(); d.dismiss(); refresh();
         }).show();
     }
     private static String modeHelp(TriggerStrategyManager.Mode mode) {
         switch (mode) {
             case Automatic: return "Recommended. Checks native routes without ADB or LSPosed.";
-            case VIS: return "Uses active Google voice service. Optional switching requires ADB authorization.";
-            case CSHelper: return "Requires a firmware helper configured for Google. Some builds can use an optional System UI module.";
+            case VIS: return BuildConfig.ADVANCED ? "Uses active Google voice service. Optional switching requires ADB authorization." : "Uses the active Google voice service.";
+            case CSHelper: return BuildConfig.ADVANCED ? "Requires a firmware helper configured for Google. Some builds can use an optional System UI module." : "Requires a firmware helper configured for Google.";
             case CSService: return "Requires a system search service and compatible LSPosed integration.";
             case SearchScreen: return "Android 11+. Enable RealCTS Search screen in Accessibility. The launcher must offer the native search action.";
             default: throw new AssertionError(mode);
@@ -300,7 +356,9 @@ public final class Dashboard extends AppCompatActivity {
             try {
                 tx.recover();
                 if (manual || pending) State.result(this, pending ? "Recovery check completed. Review assistant settings." : "No pending restoration.");
-            } catch (RuntimeException e) { State.result(this, "Recovery pending. Check the ADB grant and assistant settings."); }
+            } catch (RuntimeException e) { State.result(this, BuildConfig.ADVANCED
+                    ? "Recovery pending. Check the ADB grant and assistant settings."
+                    : "Recovery pending from an earlier build. Install the matching advanced build and finish recovery."); }
         });
     }
 }

@@ -12,20 +12,23 @@ public final class TriggerService extends Service {
     private final Handler main = new Handler(Looper.getMainLooper());
     private boolean running;
     private int latestId;
+    private static final java.util.concurrent.atomic.AtomicInteger paymentTransitions = new java.util.concurrent.atomic.AtomicInteger();
+    static void invalidateRequests() { paymentTransitions.incrementAndGet(); }
 
     @Override public IBinder onBind(Intent intent) { return null; }
 
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
         latestId = startId;
         if (running) return START_NOT_STICKY;
-        if (intent == null || !GATE.acquire(SystemClock.elapsedRealtime())) {
+        if (intent == null || State.paymentMode(this) || !GATE.acquire(SystemClock.elapsedRealtime())) {
             stopSelf(startId);
             return START_NOT_STICKY;
         }
         running = true;
         boolean tile = intent.getBooleanExtra("tile", false);
+        int generation = paymentTransitions.get();
         WORK.execute(() -> {
-            runTrigger(tile);
+            runTrigger(tile, generation);
             main.post(() -> {
                 GATE.release(SystemClock.elapsedRealtime());
                 running = false;
@@ -35,7 +38,7 @@ public final class TriggerService extends Service {
         return START_NOT_STICKY;
     }
 
-    private void runTrigger(boolean tile) {
+    private void runTrigger(boolean tile, int generation) {
         VoiceInteractionSwitcher switcher = new VoiceInteractionSwitcher(this);
         String report = "Native trigger interrupted";
         boolean accepted = false;
@@ -50,13 +53,16 @@ public final class TriggerService extends Service {
             Thread.sleep(tile ? Math.max(600, delay) : delay);
             Capabilities caps = new Capabilities(this);
             TriggerStrategyManager.Mode mode = State.mode(this);
-            boolean probe = p.getBoolean("module", false) && (mode == TriggerStrategyManager.Mode.CSService || mode == TriggerStrategyManager.Mode.CSHelper);
+            checkPaymentMode(generation);
+            boolean probe = BuildConfig.ADVANCED && p.getBoolean("module", false) && (mode == TriggerStrategyManager.Mode.CSService || mode == TriggerStrategyManager.Mode.CSHelper);
             ModuleLink.Status module = probe ? ModuleLink.inspect(this) : ModuleLink.unavailable("Module use is disabled");
             TriggerStrategyManager.Route route = TriggerStrategyManager.select(mode, caps, module,
                     p.getBoolean("switch", false));
             if (route == TriggerStrategyManager.Route.Unavailable)
                 throw new IllegalStateException(reason(caps, mode, module));
+            checkPaymentMode(generation);
             if (route == TriggerStrategyManager.Route.Switch) switcher.acquire(caps.googleVoice);
+            checkPaymentMode(generation);
             boolean useHelperModule = route == TriggerStrategyManager.Route.CSHelper && module.helperReady();
             if (route == TriggerStrategyManager.Route.SearchScreen) {
                 accepted = SearchActionService.request();
@@ -84,7 +90,8 @@ public final class TriggerService extends Service {
             try { switcher.recover(); }
             catch (RuntimeException e) {
                 accepted = false;
-                report += "\nVoice service recovery is pending. Open Permissions and check the ADB grant.";
+                report += BuildConfig.ADVANCED ? "\nVoice service recovery is pending. Open Permissions and check the ADB grant."
+                        : "\nInstall the matching advanced build to finish voice-service recovery.";
             }
             String message = report;
             State.prefs(this).edit().putBoolean("awaiting", accepted).apply();
@@ -101,6 +108,11 @@ public final class TriggerService extends Service {
         if (mode == TriggerStrategyManager.Mode.CSHelper) return "Firmware lacks the configured Google contextual helper.";
         if (!c.visCandidate()) return "No eligible Google contextual search handler for this configuration.";
         if (c.googleVoice == null) return "Google has no eligible voice interaction service.";
-        return "VIS needs Google active, or temporary switching enabled with the ADB grant.";
+        return BuildConfig.ADVANCED ? "VIS needs Google active, or temporary switching enabled with the ADB grant."
+                : "Select Google as the digital assistant for direct VIS.";
+    }
+    private void checkPaymentMode(int generation) {
+        if (State.paymentMode(this) || generation != paymentTransitions.get())
+            throw new IllegalStateException("Payment Mode cancelled this Circle to Search request.");
     }
 }

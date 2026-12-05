@@ -21,13 +21,15 @@ This setup requires a compatible Google panel for the panel shortcut and a worki
 
 ## Enable accessibility
 
+For v1.4, first tap **Accessibility setup** in RealCTS and read the disclosure. Choose **I agree** to continue to Android Settings. If you decline or try to enable the service before consenting, RealCTS leaves accessibility off. You can still try an eligible native route from the tile. **Payment Mode** cancels automatic handoffs and disables the RealCTS service. Leaving it requires a separate manual grant to restore accessibility.
+
 Open **Settings → Accessibility**, then **Installed apps**, **Downloaded apps**, or **Installed services**. Choose **RealCTS Search screen**, enable the service, and review Android’s confirmation. Return to RealCTS. If Android restricts a sideloaded service, review the phone’s notice and the app’s **App info** settings. Managed phones can limit this choice.
 
 The service has two uses. SearchScreen checks for an advertised system action. Separately, assistant-panel mode listens for window-state changes from the Google app and recognizes a specific panel class. Neither use retrieves window contents. Turning off the panel switch stops panel monitoring. Turning off the Android service also removes access to the SearchScreen action.
 
 ## Setup with a computer
 
-Follow this only for manual **VIS** with temporary switching. Install RealCTS first.
+Follow this only for manual **VIS** with temporary switching in v1.3 or v1.4 advanced. Install that variant first. v1.4 standard does not declare the ADB-grantable permission.
 
 1. On Android, open **About phone** and tap **Build number** seven times (on Samsung, look under **Software information**). Confirm your PIN if prompted. Go back to Settings, open **Developer options**, and enable **USB debugging**.
 2. Download **SDK Platform Tools** for your computer and extract the archive. No Android Studio or emulator is required. [Official Windows, macOS and Linux downloads](https://developer.android.com/tools/releases/platform-tools)

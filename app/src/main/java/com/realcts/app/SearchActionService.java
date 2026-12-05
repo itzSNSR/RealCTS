@@ -20,27 +20,42 @@ public final class SearchActionService extends AccessibilityService {
     private final Handler main = new Handler(Looper.getMainLooper());
     private long lastPanel = -10000;
     private final SharedPreferences.OnSharedPreferenceChangeListener changes = (prefs, key) -> {
-        if ("assistantPanel".equals(key)) configureEvents();
+        if (!State.accessibilityAllowed(this)) {
+            disconnect();
+        } else if ("assistantPanel".equals(key) || "mode".equals(key) || "paused".equals(key)) {
+            configureEvents();
+        }
     };
     private void configureEvents() {
         AccessibilityServiceInfo info = getServiceInfo();
         if (info == null) return;
         info.packageNames = new String[]{Capabilities.GOOGLE};
-        info.eventTypes = State.prefs(this).getBoolean("assistantPanel", false)
-                ? AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED : 0;
+        info.eventTypes = panelEventsEnabled() ? AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED : 0;
         setServiceInfo(info);
     }
     @Override protected void onServiceConnected() {
+        if (!State.accessibilityAllowed(this)) {
+            disableSelf();
+            return;
+        }
         connected = this;
         State.prefs(this).registerOnSharedPreferenceChangeListener(changes);
         configureEvents();
     }
-    @Override public boolean onUnbind(Intent intent) { connected = null; return super.onUnbind(intent); }
-    @Override public void onDestroy() {
+    private void detach() {
         if (connected == this) connected = null;
         main.removeCallbacksAndMessages(null);
         State.prefs(this).unregisterOnSharedPreferenceChangeListener(changes);
-        super.onDestroy();
+    }
+    private void disconnect() {
+        detach();
+        disableSelf();
+    }
+    @Override public boolean onUnbind(Intent intent) { detach(); return super.onUnbind(intent); }
+    @Override public void onDestroy() { detach(); super.onDestroy(); }
+    static void disableConnected() {
+        SearchActionService service = connected;
+        if (service != null) service.disconnect();
     }
     static boolean isConnected() { return connected != null; }
     static boolean isAssistantPanel(CharSequence pkg, CharSequence cls) {
@@ -48,11 +63,16 @@ public final class SearchActionService extends AccessibilityService {
                 && "com.google.android.apps.search.assistant.surfaces.voice.robin.ui.floaty.activity.FloatyActivity"
                     .contentEquals(cls == null ? "" : cls);
     }
+    static boolean allowPanelEvents(boolean accessAllowed, boolean panel, boolean paused, TriggerStrategyManager.Mode mode) {
+        return accessAllowed && panel && !paused && mode == TriggerStrategyManager.Mode.Automatic;
+    }
+    private boolean panelEventsEnabled() {
+        SharedPreferences prefs = State.prefs(this);
+        return allowPanelEvents(State.accessibilityAllowed(this), prefs.getBoolean("assistantPanel", false),
+                prefs.getBoolean("paused", false), State.mode(this));
+    }
     private boolean panelModeEnabled() {
-        return State.prefs(this).getBoolean("assistantPanel", false)
-                && !State.prefs(this).getBoolean("paused", false)
-                && State.mode(this) == TriggerStrategyManager.Mode.Automatic
-                && !getSystemService(KeyguardManager.class).isKeyguardLocked();
+        return panelEventsEnabled() && !getSystemService(KeyguardManager.class).isKeyguardLocked();
     }
     @Override public void onAccessibilityEvent(AccessibilityEvent event) {
         if (event.getEventType() != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
@@ -84,11 +104,11 @@ public final class SearchActionService extends AccessibilityService {
     }
     static boolean available() {
         SearchActionService service = connected;
-        return service != null && service.advertisesSearch();
+        return service != null && State.accessibilityAllowed(service) && service.advertisesSearch();
     }
     static boolean request() {
         SearchActionService service = connected;
-        return service != null && service.advertisesSearch()
+        return service != null && State.accessibilityAllowed(service) && service.advertisesSearch()
                 && Capabilities.GOOGLE.equals(Capabilities.resource(service, "config_defaultContextualSearchPackageName"))
                 && service.performGlobalAction(SEARCH_SCREEN);
     }

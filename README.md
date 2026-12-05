@@ -10,6 +10,16 @@ The APK targets Android 16 and can be installed on Android 9 or later. Some phon
 
 ## Download and install
 
+### Testing v1.4
+
+The current public release is v1.3. This branch contains the v1.4 manual test candidate. Start with the **standard** test APK. Before updating from a switching-enabled build, finish any pending voice-service recovery and disable any active LSPosed module. Both variants use `com.realcts.app` and replace each other when signed with the same key. Check that Android offers an update before installing.
+
+For the Home shortcut, keep Google selected, choose Automatic, and run the dashboard test. Open **Accessibility setup**, read the disclosure, select **I agree**, and manually enable **RealCTS Search screen**. Turn on **Open Circle to Search when Assistant opens** when offered. Upgrades from v1.3 require fresh consent. For payment apps, choose **Turn on Payment Mode**, then confirm in Android Accessibility that RealCTS Search screen is off. To restore it, leave Payment Mode and repeat Accessibility setup. Google Pay and Paytm results for this version are pending.
+
+Standard includes the direct, firmware helper and accessibility routes. The ADB switching, recovery job and LSPosed instructions below apply only to v1.3 and v1.4 **advanced**. [Permission comparison and audit](SECURITY-AUDIT.md) · [Privacy](PRIVACY.md) · [Manual test checklist](TESTING-v1.4.md) · [Play review checklist](PLAY-REVIEW.md) · [Changelog](CHANGELOG.md)
+
+### Public v1.3 release
+
 Download **RealCTS-debug.apk** from the release link above. Open it from Downloads, allow the file manager or browser to install it if Android asks, then tap **Install → Open**. RealCTS needs Android 9 or newer and an enabled Google app. [Installation details](SETUP.md#install-on-the-phone)
 
 ## Setup without a computer (recommended)
@@ -92,11 +102,11 @@ Advanced users can separately configure temporary voice-service switching with a
 Use JDK 17 and Android SDK Platform 36. From the project root on Windows, run
 
 ```bat
-gradlew.bat assembleDebug
-gradlew.bat testDebugUnitTest lintDebug
+gradlew.bat assembleStandardDebug
+gradlew.bat testStandardDebugUnitTest lintStandardDebug
 ```
 
-On macOS or Linux, use `./gradlew`. The installable artifact is `app/build/outputs/apk/debug/app-debug.apk`. The v1.3 download uses the Android debug signing configuration and package ID `com.realcts.app`.
+On macOS or Linux, use `./gradlew`. The installable debug artifact is `app/build/outputs/apk/standard/debug/app-standard-debug.apk`. Substitute `Advanced` for `Standard` to build the optional variant. The v1.3 download uses the Android debug signing configuration and package ID `com.realcts.app`. [Release signing instructions](PLAY-REVIEW.md)
 
 ## License
 

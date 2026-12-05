@@ -1,3 +1,3 @@
 <resources>
-    <string name="search_action_description">Run the built-in Search screen action where supported. With assistant-panel mode enabled, observe Google window class changes, dismiss the assistant panel, and open Circle to Search. RealCTS does not read screen content or record audio.</string>
+    <string name="search_action_description">With your consent, RealCTS checks the Google window package and class when the assistant shortcut is on. It uses Back to dismiss the recognized panel and request Google Circle to Search. It can also run the advertised Search screen action. It does not read screen content, capture screenshots, record keys or send event data. Payment Mode turns this service off.</string>
 </resources>

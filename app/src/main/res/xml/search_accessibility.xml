@@ -1,4 +1,6 @@
 <accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
     android:description="@string/search_action_description"
+    android:packageNames="com.google.android.googlequicksearchbox"
+    android:isAccessibilityTool="false"
     android:accessibilityFeedbackType="feedbackGeneric"
     android:canRetrieveWindowContent="false"/>

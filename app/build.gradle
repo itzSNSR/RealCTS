@@ -7,8 +7,20 @@ android {
         applicationId 'com.realcts.app'
         minSdk 28
         targetSdk 36
-        versionCode 4
-        versionName '1.3'
+        versionCode 5
+        versionName '1.4'
+    }
+    buildFeatures { buildConfig true }
+    flavorDimensions 'capabilities'
+    productFlavors {
+        standard {
+            dimension 'capabilities'
+            buildConfigField 'boolean', 'ADVANCED', 'false'
+        }
+        advanced {
+            dimension 'capabilities'
+            buildConfigField 'boolean', 'ADVANCED', 'true'
+        }
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
@@ -16,6 +28,9 @@ android {
     }
     def releaseStore = System.getenv('REALCTS_KEYSTORE')
     if (releaseStore) {
+        ['REALCTS_STORE_PASSWORD', 'REALCTS_KEY_ALIAS', 'REALCTS_KEY_PASSWORD'].each { variable ->
+            if (!System.getenv(variable)) throw new GradleException("Missing release signing variable: " + variable)
+        }
         signingConfigs {
             release {
                 storeFile file(releaseStore)
@@ -36,6 +51,6 @@ android {
 }
 dependencies {
     implementation 'com.google.android.material:material:1.12.0'
-    compileOnly 'io.github.libxposed:api:101.0.1'
+    advancedCompileOnly 'io.github.libxposed:api:101.0.1'
     testImplementation 'junit:junit:4.13.2'
 }

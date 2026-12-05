@@ -27,7 +27,7 @@ final class Capabilities {
         googleVoice = findVoice(pm);
         ComponentName active = component(readableSetting(c, VIS));
         googleActive = active != null && GOOGLE.equals(active.getPackageName());
-        canWrite = c.checkSelfPermission(Manifest.permission.WRITE_SECURE_SETTINGS) == PackageManager.PERMISSION_GRANTED;
+        canWrite = BuildConfig.ADVANCED && c.checkSelfPermission(Manifest.permission.WRITE_SECURE_SETTINGS) == PackageManager.PERMISSION_GRANTED;
         key = resource(c, "config_defaultContextualSearchKey");
         configuredPackage = resource(c, "config_defaultContextualSearchPackageName");
         legacyKey = resource(c, "config_defaultContextualSearchLegacyEnabled");

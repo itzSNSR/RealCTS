@@ -11,7 +11,7 @@ public class AssistantEntryActivity extends Activity {
         super.onCreate(saved);
         boolean local = getClass() == LocalEntry.class;
         boolean assistant = Intent.ACTION_ASSIST.equals(getIntent().getAction()) && Registration.held(this);
-        if (saved == null && (local || assistant)) {
+        if (saved == null && !State.paymentMode(this) && (local || assistant)) {
             Intent job = new Intent(this, TriggerService.class);
             // The exported ASSIST activity accepts no caller-supplied options.
             if (getClass() == LocalEntry.class)
